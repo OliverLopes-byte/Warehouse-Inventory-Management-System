@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, PositiveInt, StringConstra
 
 from app.models import Role
 
-
+#allowed shape of data entering and leaving the FastAPI application
 class UserCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 

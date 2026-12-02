@@ -24,3 +24,27 @@ def get_db():
 
 
 Database = Annotated[Session, Depends(get_db)]
+# ┌──────────────────────┐
+# │    FastAPI Route     │
+# └──────────┬───────────┘
+#            │ creates
+#            ▼
+# ┌──────────────────────┐
+# │       Session        │
+# │                      │
+# │ • Runs queries       │
+# │ • Tracks changes     │
+# │ • Commits changes    │
+# │ • Rolls back errors  │
+# └──────────┬───────────┘
+#            │ borrows connection
+#            ▼
+# ┌──────────────────────┐
+# │        Engine        │
+# │  Connection Pool     │
+# └──────────┬───────────┘
+#            │ SQL through psycopg
+#            ▼
+# ┌──────────────────────┐
+# │ PostgreSQL Database  │
+# └──────────────────────┘'''
