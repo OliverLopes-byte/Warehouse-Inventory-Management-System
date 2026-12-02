@@ -24,6 +24,6 @@ async def invalid_request(request: Request, error: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": details})
 
 
-@app.get("/health", tags=["Status"])
+@app.get("/health", tags=["Status"], include_in_schema=False)
 def health():
     return {"status": "ok"}

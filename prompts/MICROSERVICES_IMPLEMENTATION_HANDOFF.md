@@ -31,11 +31,14 @@ Validation completed without a database connection:
 - Focused input checks passed for whitespace normalization, password whitespace
   preservation, and rejecting unexpected fields.
 
-No test suite or test scaffolding was added or run, as requested. The focused
-runtime checks above were performed without adding test files. Database-backed
-workflows, migrations against PostgreSQL, and a full multi-process end-to-end
-flow remain unverified until three new database targets and local secrets are
-configured. Do not point these service URLs at the former monolith database.
+The Gateway's existing OpenAPI test module now includes focused API-surface
+regression tests. All seven tests pass, including generation of each real
+service schema, an exact 32-operation merged-contract assertion, and checks
+that removed public routes are absent while internal and health routes remain
+registered. These tests do not exercise database-backed workflows. Migrations
+against PostgreSQL and a full multi-process end-to-end flow remain unverified
+until three new database targets and local secrets are configured. Do not
+point these service URLs at the former monolith database.
 
 For any further code changes, inspect `git status` first and preserve unrelated
 existing edits/deletions. Do not expose or copy secrets from `.env`. Keep this
@@ -288,18 +291,27 @@ authorization, response schemas, and error mapping.
 Keep a simple `/health` endpoint on each process. Database-owning services
 report their own database reachability; Gateway and Reports report only their
 own process status unless an explicit readiness contract is later requested.
+Backend health routes remain callable but are excluded from shared Swagger;
+only Gateway `GET /health` is in the public OpenAPI contract.
 
-Preserve the current public operations under their owning service:
+The shared Gateway OpenAPI document contains exactly 32 operations. The
+canonical route list, roles, case-study crosswalk, and intentionally excluded
+routes are in [`docs/API_SURFACE.md`](../docs/API_SURFACE.md). At a glance:
 
-- Auth: login, current user, admin user listing/creation/deactivation.
-- Catalog: categories, UOMs, products, suppliers, warehouses, bins.
-- Warehouse: purchase orders, GRNs, issue, transfer, adjustment, expiry,
-  balances, and ledger.
+- Auth: login, administrator account creation and deactivation; no public
+  current-user profile or user-list operation.
+- Catalog: category/UOM read-create-update; product search-create-update-
+  archive; supplier, warehouse, and bin creation only.
+- Warehouse: purchase-order create/list/close/cancel, GRNs, issue, transfer,
+  adjustment, expiry, balances, and ledger. Purchase-order detail GET is not
+  public; use the retained list operation.
 - Reports: reorder alerts, expiry alerts, valuation, and movement analysis.
 
-The gateway may expose a selector for the four OpenAPI definitions in one
-Swagger UI. Do not manually duplicate backend endpoint definitions in the
-gateway.
+The Gateway fetches the four service OpenAPI schemas, prefixes their paths,
+and merges them into one document. Keep these schemas as the source for
+Swagger; do not duplicate backend endpoint definitions in the Gateway. The
+approved contract retains the 22 indicative operations and adds 10 operations
+needed for the documented stories and expiry-warning feature.
 
 ## Authentication and cross-service rules
 
@@ -414,8 +426,10 @@ do not alter, drop, or dual-write the original database in this phase.
 
 ## Explicitly out of scope
 
-No test files, test dependencies/scaffolding, Docker/Compose, CI, deployment
-scripts/configuration, Kubernetes, monitoring stack, message broker, event
-sourcing, CQRS, reporting database, lot tracking, per-bin balances, or
-idempotency table. Local start scripts may be added later only if requested.
+No database-dependent test suite or test dependencies/scaffolding, Docker/
+Compose, CI, deployment scripts/configuration, Kubernetes, monitoring stack,
+message broker, event sourcing, CQRS, reporting database, lot tracking,
+per-bin balances, or idempotency table. The focused Gateway OpenAPI contract
+tests remain in the existing test module. Local start scripts may be added
+later only if requested.
 
