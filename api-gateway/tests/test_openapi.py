@@ -1,6 +1,138 @@
+import json
+import subprocess
 import unittest
+from pathlib import Path
 
-from main import merge_openapi_documents, swagger
+from main import (
+    OPENAPI_METHODS,
+    SERVICE_PREFIXES,
+    app,
+    merge_openapi_documents,
+    swagger,
+)
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SERVICE_OPERATIONS = {
+    "auth": {
+        ("POST", "/auth/login"),
+        ("POST", "/users"),
+        ("PATCH", "/users/{user_id}/deactivate"),
+    },
+    "catalog": {
+        ("GET", "/categories"),
+        ("POST", "/categories"),
+        ("PUT", "/categories/{category_id}"),
+        ("GET", "/uoms"),
+        ("POST", "/uoms"),
+        ("PUT", "/uoms/{uom_id}"),
+        ("GET", "/products"),
+        ("POST", "/products"),
+        ("PUT", "/products/{product_id}"),
+        ("DELETE", "/products/{product_id}"),
+        ("POST", "/suppliers"),
+        ("POST", "/warehouses"),
+        ("POST", "/warehouses/{warehouse_id}/bins"),
+    },
+    "warehouse": {
+        ("POST", "/purchase-orders"),
+        ("GET", "/purchase-orders"),
+        ("PATCH", "/purchase-orders/{order_id}/close"),
+        ("PATCH", "/purchase-orders/{order_id}/cancel"),
+        ("POST", "/grns"),
+        ("POST", "/stock/issue"),
+        ("POST", "/stock/transfer"),
+        ("POST", "/stock/adjust"),
+        ("PUT", "/stock/expiry/{product_id}"),
+        ("GET", "/stock/balance"),
+        ("GET", "/stock/ledger"),
+    },
+    "reports": {
+        ("GET", "/alerts/reorder"),
+        ("GET", "/alerts/expiry"),
+        ("GET", "/reports/valuation"),
+        ("GET", "/reports/movement-analysis"),
+    },
+}
+REMOVED_OPERATIONS = {
+    "auth": {
+        ("GET", "/auth/me"),
+        ("GET", "/users"),
+    },
+    "catalog": {
+        ("GET", "/products/{product_id}"),
+        ("GET", "/suppliers"),
+        ("PUT", "/suppliers/{supplier_id}"),
+        ("GET", "/warehouses"),
+        ("PUT", "/warehouses/{warehouse_id}"),
+        ("GET", "/warehouses/{warehouse_id}/bins"),
+        ("PUT", "/warehouses/{warehouse_id}/bins/{bin_id}"),
+    },
+    "warehouse": {
+        ("GET", "/purchase-orders/{order_id}"),
+    },
+    "reports": set(),
+}
+REQUIRED_INTERNAL_OPERATIONS = {
+    "auth": {("POST", "/internal/introspect")},
+    "catalog": {
+        ("GET", "/internal/products"),
+        ("GET", "/internal/suppliers/{supplier_id}"),
+        ("GET", "/internal/warehouses"),
+        ("GET", "/internal/warehouses/{warehouse_id}"),
+        ("GET", "/internal/bins/{bin_id}"),
+        ("GET", "/internal/bins"),
+    },
+    "warehouse": {
+        ("GET", "/stock/internal/balances"),
+        ("GET", "/stock/internal/issue-totals"),
+    },
+}
+
+
+def spec_operations(spec: dict) -> set[tuple[str, str]]:
+    return {
+        (method.upper(), path)
+        for path, path_item in spec["paths"].items()
+        for method in OPENAPI_METHODS
+        if method in path_item
+    }
+
+
+def runtime_routes(payload: dict) -> set[tuple[str, str]]:
+    return {
+        (method.upper(), route["path"])
+        for route in payload["routes"]
+        for method in route["methods"]
+    }
+
+
+def load_service_app(service: str) -> dict:
+    service_dir = ROOT / f"{service}-service"
+    python = service_dir / ".venv" / "Scripts" / "python.exe"
+    if not python.is_file():
+        raise AssertionError(f"Set up the {service}-service virtual environment before testing.")
+    code = (
+        "import json; "
+        "from fastapi.routing import APIRoute; "
+        "from app.main import app; "
+        "print(json.dumps({"
+        "'openapi': app.openapi(), "
+        "'routes': ["
+        "{'path': route.path, 'methods': sorted(route.methods or []), "
+        "'include_in_schema': route.include_in_schema} "
+        "for route in app.routes if isinstance(route, APIRoute)"
+        "]"
+        "}))"
+    )
+    result = subprocess.run(
+        [str(python), "-c", code],
+        cwd=service_dir,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return json.loads(result.stdout)
 
 
 def service_document(path: str, method: str, operation_id: str) -> dict:
@@ -176,6 +308,62 @@ class MergeOpenAPIDocumentsTests(unittest.TestCase):
             merged["paths"]["/api/catalog/products"]["get"]["security"],
             [{"OAuth2PasswordBearer": ["catalog:write"]}],
         )
+
+
+class PublicApiSurfaceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.services = {
+            service: load_service_app(service)
+            for service in SERVICE_OPERATIONS
+        }
+
+    def test_gateway_exposes_exactly_32_operations_once(self):
+        merged = merge_openapi_documents(
+            app.openapi(),
+            {
+                service: payload["openapi"]
+                for service, payload in self.services.items()
+            },
+        )
+        expected = {("GET", "/health")}
+        for route_prefix, service in SERVICE_PREFIXES.items():
+            expected.update(
+                (method, f"/{route_prefix}{path}")
+                for method, path in SERVICE_OPERATIONS[service]
+            )
+
+        self.assertEqual(len(expected), 32)
+        self.assertEqual(spec_operations(merged), expected)
+        for path, path_item in merged["paths"].items():
+            for method in OPENAPI_METHODS:
+                operation = path_item.get(method)
+                if operation is not None:
+                    self.assertEqual(len(operation.get("tags", [])), 1, (method, path))
+
+    def test_service_specs_and_runtime_routes_match_the_contract(self):
+        for service, payload in self.services.items():
+            with self.subTest(service=service):
+                self.assertEqual(
+                    spec_operations(payload["openapi"]),
+                    SERVICE_OPERATIONS[service],
+                )
+                routes = runtime_routes(payload)
+                self.assertTrue(
+                    REMOVED_OPERATIONS[service].isdisjoint(routes),
+                    f"{service} still registers an out-of-scope route",
+                )
+                health_routes = {
+                    (method.upper(), route["path"]): route["include_in_schema"]
+                    for route in payload["routes"]
+                    for method in route["methods"]
+                    if route["path"] == "/health"
+                }
+                self.assertEqual(health_routes, {("GET", "/health"): False})
+
+                for operation in REQUIRED_INTERNAL_OPERATIONS.get(service, set()):
+                    self.assertIn(operation, routes)
+                    self.assertNotIn(operation, spec_operations(payload["openapi"]))
 
 
 class GatewayDocsTests(unittest.TestCase):

@@ -9,7 +9,7 @@ from app.clients.identity_client import Clerk, Manager, OrderReader
 from app.database import Database
 from app.models import POStatus, PurchaseOrder
 from app.schemas import GRNCreate, GRNOut, Page, POCreate, POOut
-from app.services.purchase_orders import create_order, finish_order, warehouse_order
+from app.services.purchase_orders import create_order, finish_order
 from app.services.receiving import receive_goods
 from app.services.stock import page_of
 
@@ -39,11 +39,6 @@ def list_orders(
         statement = statement.where(PurchaseOrder.supplier_id == supplier_id)
     statement = statement.options(selectinload(PurchaseOrder.items)).order_by(PurchaseOrder.id.desc())
     return page_of(db, statement, page, size)
-
-
-@router.get("/purchase-orders/{order_id}", response_model=POOut)
-def get_order(order_id: int, db: Database, user: OrderReader):
-    return warehouse_order(db, order_id, home_warehouse(user)["id"])
 
 
 @router.patch("/purchase-orders/{order_id}/close", response_model=POOut)

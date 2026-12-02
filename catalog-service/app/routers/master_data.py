@@ -42,21 +42,8 @@ def update_uom(uom_id: int, body: UOMInput, db: Database, admin: Admin):
     return save(db, row, {"code": body.code.strip().upper(), "description": body.description.strip()})
 
 
-@router.get("/suppliers", response_model=list[SupplierOut])
-def list_suppliers(db: Database, user: CurrentUser):
-    return db.scalars(select(Supplier).order_by(Supplier.name, Supplier.id)).all()
-
-
 @router.post("/suppliers", response_model=SupplierOut, status_code=status.HTTP_201_CREATED)
 def create_supplier(body: SupplierInput, db: Database, admin: Admin):
     values = body.model_dump()
     values["email"] = str(body.email).lower()
     return save(db, Supplier(), values)
-
-
-@router.put("/suppliers/{supplier_id}", response_model=SupplierOut)
-def update_supplier(supplier_id: int, body: SupplierInput, db: Database, admin: Admin):
-    row = required_row(db, Supplier, supplier_id, "Supplier")
-    values = body.model_dump()
-    values["email"] = str(body.email).lower()
-    return save(db, row, values)

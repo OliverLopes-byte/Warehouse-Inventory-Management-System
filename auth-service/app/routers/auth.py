@@ -6,8 +6,8 @@ from sqlalchemy import select
 
 from app.database import Database
 from app.models import User
-from app.schemas import TokenOut, UserOut
-from app.security import CurrentUser, DUMMY_HASH, create_token, invalid_credentials, passwords
+from app.schemas import TokenOut
+from app.security import DUMMY_HASH, create_token, invalid_credentials, passwords
 
 
 router = APIRouter()
@@ -23,8 +23,3 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: Database):
     if not passwords.verify(form.password, password_hash) or user is None or not user.is_active:
         raise invalid_credentials()
     return TokenOut(access_token=create_token(user.id))
-
-
-@router.get("/auth/me", response_model=UserOut, tags=["Authentication"])
-def me(user: CurrentUser):
-    return user

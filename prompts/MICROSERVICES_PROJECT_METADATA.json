@@ -5,6 +5,7 @@
   "source_of_truth": [
     "MICROSERVICES_IMPLEMENTATION_HANDOFF.md",
     "MICROSERVICES_PROJECT_METADATA.json",
+    "docs/API_SURFACE.md",
     "the five service folders and their independent migrations"
   ],
   "source_layout": {
@@ -46,6 +47,9 @@
     "database_count": 3,
     "database_per_service_exception": "reports-service is stateless and has no database so the design remains at exactly three databases.",
     "report_service_rationale": "Existing reorder, expiry, valuation, and movement-analysis routes form the added read-only service. Keep PO/GRN and stock together to preserve transaction atomicity.",
+    "gateway_public_operation_count": 32,
+    "gateway_public_operation_limit": 32,
+    "public_api_contract": "docs/API_SURFACE.md",
     "ids": "INTEGER, matching current models and user-ID range checks.",
     "implementation_status": "implemented_pending_local_database_provisioning"
   },
@@ -81,7 +85,9 @@
     "swagger": {
       "public_url": "http://localhost:8000/docs",
       "owner": "api-gateway",
-      "mode": "one UI with selectable service OpenAPI definitions",
+      "mode": "one UI backed by one combined OpenAPI document",
+      "public_operation_count": 32,
+      "contract_document": "docs/API_SURFACE.md",
       "static_assets": [
         "api-gateway/static/favicon.png",
         "api-gateway/static/vendor/swagger-ui-bundle.js",
@@ -91,9 +97,9 @@
         "api-gateway/static/vendor/README.md",
         "api-gateway/static/vendor/swagger-ui-bundle.js.LICENSE.txt"
       ],
-      "instruction": "Preserve the current bundled assets and attribution files when moving Swagger UI to the Gateway."
+      "instruction": "Preserve the bundled Swagger UI assets and attribution files."
     },
-    "health": "Each process has a simple /health endpoint. DB-owning services report own DB reachability; Gateway and Reports do not claim upstream readiness.",
+    "health": "Each process has a /health endpoint. Backend service health routes remain operational but are omitted from Gateway OpenAPI; only Gateway GET /health is public in the shared document. DB-owning services report their own DB reachability; Gateway and Reports do not claim upstream readiness.",
     "environment_policy": {
       "each_process_has": [
         ".env.example",
@@ -120,10 +126,11 @@
     "input_validation_checks": "passed_for_whitespace_password_and_extra_field_cases",
     "database_health_failure_bound": "503_within_3_3_seconds_for_all_database_services",
     "report_archived_stock_and_product_limit_checks": "passed",
+    "focused_gateway_openapi_contract_tests": "passed_7_tests; merged Gateway contract contains exactly 32 operations and service route inventories preserve required internal and health routes",
     "databases_provisioned": false,
     "migrations_applied": false,
     "database_backed_workflows_verified": false,
-    "automated_test_suite_added_or_run": false
+    "automated_test_suite_added_or_run": true
   },
   "service_ownership": [
     {
@@ -132,7 +139,7 @@
       "responsibilities": [
         "forward client requests by public path",
         "forward bearer token and request context",
-        "serve one Swagger UI and selectable OpenAPI definitions"
+        "serve one Swagger UI backed by the combined 32-operation OpenAPI contract"
       ],
       "must_not": [
         "own business tables",
@@ -153,12 +160,12 @@
         "user administration and deactivation",
         "protected identity introspection"
       ],
-      "http_routes": [
+      "public_http_routes": [
         "POST /auth/login",
-        "GET /auth/me",
-        "GET /users",
         "POST /users",
-        "PATCH /users/{user_id}/deactivate",
+        "PATCH /users/{user_id}/deactivate"
+      ],
+      "internal_http_routes": [
         "POST /internal/introspect"
       ]
     },
@@ -174,18 +181,33 @@
         "bins"
       ],
       "responsibilities": [
-        "master data CRUD/search",
-        "warehouse and bin master data",
+        "category and UOM read/create/update",
+        "product search/create/update/archive",
+        "supplier, warehouse, and bin creation",
         "internal batched reference validation and lookup"
       ],
-      "http_route_groups": [
-        "/categories",
-        "/uoms",
-        "/products",
-        "/suppliers",
-        "/warehouses",
-        "/warehouses/{warehouse_id}/bins",
-        "/internal/*"
+      "public_http_routes": [
+        "GET /categories",
+        "POST /categories",
+        "PUT /categories/{category_id}",
+        "GET /uoms",
+        "POST /uoms",
+        "PUT /uoms/{uom_id}",
+        "GET /products",
+        "POST /products",
+        "PUT /products/{product_id}",
+        "DELETE /products/{product_id}",
+        "POST /suppliers",
+        "POST /warehouses",
+        "POST /warehouses/{warehouse_id}/bins"
+      ],
+      "internal_http_routes": [
+        "GET /internal/products",
+        "GET /internal/suppliers/{supplier_id}",
+        "GET /internal/warehouses",
+        "GET /internal/warehouses/{warehouse_id}",
+        "GET /internal/bins/{bin_id}",
+        "GET /internal/bins"
       ]
     },
     {
@@ -205,15 +227,22 @@
         "stock issue, transfer, adjustment, and expiry",
         "balance and ledger reads"
       ],
-      "http_route_groups": [
-        "/purchase-orders",
-        "/grns",
-        "/stock/issue",
-        "/stock/transfer",
-        "/stock/adjust",
-        "/stock/expiry/{product_id}",
-        "/stock/balance",
-        "/stock/ledger"
+      "public_http_routes": [
+        "POST /purchase-orders",
+        "GET /purchase-orders",
+        "PATCH /purchase-orders/{order_id}/close",
+        "PATCH /purchase-orders/{order_id}/cancel",
+        "POST /grns",
+        "POST /stock/issue",
+        "POST /stock/transfer",
+        "POST /stock/adjust",
+        "PUT /stock/expiry/{product_id}",
+        "GET /stock/balance",
+        "GET /stock/ledger"
+      ],
+      "internal_http_routes": [
+        "GET /stock/internal/balances",
+        "GET /stock/internal/issue-totals"
       ]
     },
     {
@@ -231,11 +260,11 @@
         "catalog-service",
         "warehouse-service"
       ],
-      "http_route_groups": [
-        "/alerts/reorder",
-        "/alerts/expiry",
-        "/reports/valuation",
-        "/reports/movement-analysis"
+      "public_http_routes": [
+        "GET /alerts/reorder",
+        "GET /alerts/expiry",
+        "GET /reports/valuation",
+        "GET /reports/movement-analysis"
       ],
       "failure_policy": "Use bounded batch HTTP calls. Required upstream failure returns an explicit 503; never return a success-shaped empty report."
     }

@@ -33,8 +33,7 @@ def search_products(
     return page_of(db, statement.order_by(Product.sku, Product.id), page, size)
 
 
-@router.get("/products/{product_id}", response_model=ProductOut)
-def get_product(product_id: int, db: Database, user: CurrentUser):
+def active_product(product_id: int, db: Database) -> Product:
     product = required_row(db, Product, product_id, "Product")
     if product.is_deleted:
         raise HTTPException(404, "Product not found.")
@@ -57,7 +56,7 @@ def create_product(body: ProductInput, db: Database, admin: Admin):
 
 @router.put("/products/{product_id}", response_model=ProductOut)
 def update_product(product_id: int, body: ProductInput, db: Database, admin: Admin):
-    product = get_product(product_id, db, admin)
+    product = active_product(product_id, db)
     return save_product(body, db, product)
 
 

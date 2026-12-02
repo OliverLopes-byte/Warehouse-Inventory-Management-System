@@ -113,7 +113,9 @@ Study in this order:
    JavaScript line by line.
 
 The single `/docs` page combines the Auth, Catalog, Warehouse, and Reports
-operations. Requests use `/api/auth/...`, `/api/catalog/...`,
+operations into a **32-operation public contract**. See the canonical
+[API surface](./API_SURFACE.md) for the exact route list, permissions, and
+excluded routes. Requests use `/api/auth/...`, `/api/catalog/...`,
 `/api/warehouse/...`, and `/api/reports/...`; for example, the login operation
 is `/api/auth/auth/login`. All four backend services must be reachable to load
 the combined OpenAPI document. The Gateway can still start and serve its own
@@ -154,7 +156,7 @@ Study in this order:
    through Catalog.
 6. `accounts_service.py` — user creation/deactivation business rules.
 7. `routers/auth.py`, `routers/users.py`, and `routers/internal.py` — login,
-   current-user lookup, admin user operations, and protected introspection.
+   administrator account creation/deactivation, and protected introspection.
 8. `migrations/env.py`, `migrations/versions/0001_identity.py`,
    `migrations/script.py.mako`, and `alembic.ini` — how Auth's schema is
    described and applied.
@@ -171,16 +173,17 @@ these business permissions:
 
 | Capability | Administrator | Manager | Clerk |
 |---|---|---|---|
-| Login and profile | Yes | Yes | Yes |
-| List, create, or deactivate users | Yes | No | No |
-| Read master data | Yes | Yes | Yes |
-| Create or update master data, products, or facilities | Yes | No | No |
+| Login | Yes | Yes | Yes |
+| Create or deactivate users | Yes | No | No |
+| Read categories, UOMs, and products | Yes | Yes | Yes |
+| Create/update categories, UOMs, or products; archive products | Yes | No | No |
+| Create suppliers, warehouses, or bins | Yes | No | No |
 | Create, close, or cancel purchase orders | No | Yes | No |
-| Read purchase orders | No | Yes | Yes |
+| List purchase orders | No | Yes | Yes |
 | Receive goods / create a GRN; issue stock | No | No | Yes |
 | Transfer or adjust stock; set expiry; view reorder/expiry alerts | No | Yes | No |
 | Read stock balance and ledger | Yes | Yes | Yes |
-| View reports | Yes | No | No |
+| View valuation and movement reports | Yes | No | No |
 
 Managers and clerks are scoped to their assigned home warehouse for warehouse
 operations; administrators can read stock across warehouses. A bearer token

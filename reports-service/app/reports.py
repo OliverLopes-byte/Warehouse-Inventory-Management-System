@@ -8,7 +8,7 @@ from app.schemas import ExpiryOut, MovementAnalysisOut, ReorderOut, ValuationOut
 from app.security import Admin, Manager
 
 
-router = APIRouter(tags=["Reports"])
+router = APIRouter()
 
 
 @router.get("/alerts/reorder", response_model=list[ReorderOut], tags=["Alerts"])
@@ -21,12 +21,16 @@ def get_expiry_alerts(manager: Manager):
     return expiry_alerts(manager)
 
 
-@router.get("/reports/valuation", response_model=list[ValuationOut])
+@router.get("/reports/valuation", response_model=list[ValuationOut], tags=["Reports"])
 def get_valuation(admin: Admin):
     return valuation()
 
 
-@router.get("/reports/movement-analysis", response_model=list[MovementAnalysisOut])
+@router.get(
+    "/reports/movement-analysis",
+    response_model=list[MovementAnalysisOut],
+    tags=["Reports"],
+)
 def get_movement_analysis(
     admin: Admin,
     start: Annotated[date, Query(alias="from")],
