@@ -24,13 +24,13 @@ app.include_router(router)
 @app.exception_handler(IntegrityError)
 async def integrity_error(request: Request, error: IntegrityError):
     return JSONResponse(status_code=409, content={"detail": "This change conflicts with an existing record."})
-
+#An integrity error means a database constraint was violated. Examples include a duplicate unique email or an invalid role/warehouse combination.
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request: Request, error: RequestValidationError):
     details = [{key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()]
     return JSONResponse(status_code=422, content={"detail": details})
-
+#A 422 response means the server understood the request format but rejected invalid field values.
 
 @app.get("/health", tags=["Status"], include_in_schema=False)
 def health():
@@ -40,3 +40,9 @@ def health():
     except SQLAlchemyError:
         raise HTTPException(503, "Identity database is unavailable.") from None
     return {"status": "ok", "database": "reachable"}
+# #GET /health
+#   -> get or create the SQLAlchemy engine
+#   -> open one database connection
+#   -> execute "SELECT 1"
+#   -> close the connection
+#   -> return a successful JSON result
