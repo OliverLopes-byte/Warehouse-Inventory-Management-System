@@ -4,5 +4,12 @@ AdminOliverRoss
 admin@local.com
 adminoliverross
 
-ross@example.com
+ross@example.com -manager
 rossdmelllo1234
+
+
+  "email": "oliver@local.com",
+  "password": "oliverlocal1122",
+  "full_name": "oliver",
+  "role": "STORE_CLERK",
+  "warehouse_id": 1
